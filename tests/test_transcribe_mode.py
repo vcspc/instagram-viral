@@ -29,6 +29,8 @@ class TestTranscribeMode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             exporter = ReportExporter(output_dir=Path(tmp_dir))
 
+            from src.models.instagram import ReelMetrics
+
             reels = [
                 ReelItem(
                     pk="111",
@@ -37,6 +39,15 @@ class TestTranscribeMode(unittest.TestCase):
                     author_username="criador_teste",
                     duration=45.0,
                     caption="Legenda do primeiro reel",
+                    metrics=ReelMetrics(
+                        views=250000,
+                        likes=15000,
+                        comments=1200,
+                        shares=4500,
+                        saves=8900,
+                        engagement_rate=11.84,
+                        viral_score=250.0,
+                    ),
                     transcript=ReelTranscript(
                         text="Olá pessoal, hoje eu vou ensinar como fazer a receita mais fácil do mundo.",
                         segments=[
@@ -82,6 +93,12 @@ class TestTranscribeMode(unittest.TestCase):
             self.assertIn("Total de Vídeos Enviados:** 2", content)
             self.assertIn("Reel: [Reel1]", content)
             self.assertIn("criador_teste", content)
+            # Metadados de engajamento
+            self.assertIn("Visualizações:** 250.0K", content)
+            self.assertIn("Curtidas:** 15.0K", content)
+            self.assertIn("Comentários:** 1.2K", content)
+            self.assertIn("Compartilhamentos:** 4.5K", content)
+            self.assertIn("Salvamentos:** 8.9K", content)
             # Transcrição literal completa
             self.assertIn("#### Transcrição Literal Completa:", content)
             self.assertIn("Olá pessoal, hoje eu vou ensinar como fazer a receita mais fácil do mundo.", content)

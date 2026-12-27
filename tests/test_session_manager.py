@@ -32,7 +32,7 @@ class TestSessionManager(unittest.TestCase):
         mgr.session_file = Path("test_sessions_tmp/non_existent.json")
 
         client = mgr.get_authenticated_client()
-        mock_client.get_timeline_feed.assert_called_once()
+        mock_client.account_info.assert_called_once()
         mock_client.dump_settings.assert_called_once()
         self.assertEqual(client, mock_client)
 

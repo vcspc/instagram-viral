@@ -16,6 +16,7 @@ from src.instagram.date_filter import parse_timeframe
 from src.instagram.engagement import sort_reels_by_viral_score
 from src.instagram.session_manager import InstagramSessionManager
 from src.models.instagram import ReelItem
+from src.rag.service import RAGService
 from src.reports.exporter import ReportExporter
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,12 @@ class AppServer:
         self.app.router.add_get("/api/reports", self.handle_list_reports)
         self.app.router.add_get("/api/reports/download/{filename}", self.handle_download_report)
 
+        # APIs de Base de Conhecimento RAG
+        self.app.router.add_get("/api/rag/documents", self.handle_rag_list)
+        self.app.router.add_post("/api/rag/upload", self.handle_rag_upload)
+        self.app.router.add_delete("/api/rag/documents/{filename}", self.handle_rag_delete)
+        self.app.router.add_post("/api/rag/query", self.handle_rag_query)
+
         # Arquivos estáticos
         if STATIC_DIR.exists():
             self.app.router.add_static("/static/", path=STATIC_DIR, name="static")
@@ -67,12 +74,19 @@ class AppServer:
         is_instagram_connected = session_file.exists() or bool(settings.instagram_sessionid) or (
             bool(settings.instagram_username) and bool(settings.instagram_password)
         )
+        try:
+            rag_stats = RAGService().get_stats()
+        except Exception:
+            rag_stats = {"total_documents": 0, "total_chunks": 0}
+
         data = {
             "gemini_ready": bool(settings.gemini_api_key),
             "gemini_model": settings.gemini_model,
+            "gemini_embedding_model": getattr(settings, "gemini_embedding_model", "gemini-embedding-001"),
             "instagram_ready": is_instagram_connected,
             "instagram_username": settings.instagram_username,
             "has_session_file": session_file.exists(),
+            "rag_stats": rag_stats,
         }
         return web.json_response(data)
 
@@ -177,6 +191,7 @@ class AppServer:
         whisper_model = str(body.get("whisper_model", "base"))
         language = str(body.get("language", "pt"))
         no_analysis = bool(body.get("no_analysis", False))
+        creator_fallback = bool(body.get("creator_fallback", True))
 
         loop = asyncio.get_running_loop()
         try:
@@ -191,6 +206,7 @@ class AppServer:
                 whisper_model,
                 language,
                 no_analysis,
+                creator_fallback,
             )
             return web.json_response(result)
         except Exception as exc:
@@ -207,6 +223,7 @@ class AppServer:
         whisper_model: str,
         language: str,
         no_analysis: bool,
+        creator_fallback: bool = True,
     ) -> dict:
         """Lógica síncrona de execução da pesquisa de nicho."""
         min_taken_at, timeframe_desc = parse_timeframe(timeframe)
@@ -221,7 +238,7 @@ class AppServer:
             proxy=settings.instagram_proxy,
         )
         client = session_mgr.get_authenticated_client()
-        collector = InstagramCollector(client=client)
+        collector = InstagramCollector(client=client, niche_context=query)
         exporter = ReportExporter(output_dir=settings.outputs_dir)
 
         # 2. Agente Gemini Planejador
@@ -255,11 +272,17 @@ class AppServer:
 
                 if term_type == "keyword":
                     reels_found = collector.search_reels_by_keyword(
-                        term_val, amount=min(15, needed), min_taken_at=min_taken_at
+                        term_val,
+                        amount=min(15, needed),
+                        min_taken_at=min_taken_at,
+                        enable_creator_fallback=creator_fallback,
                     )
                 else:
                     reels_found = collector.search_reels_by_hashtag(
-                        term_val, amount=min(15, needed), min_taken_at=min_taken_at
+                        term_val,
+                        amount=min(15, needed),
+                        min_taken_at=min_taken_at,
+                        enable_creator_fallback=creator_fallback,
                     )
                 all_reels.extend(reels_found)
 
@@ -282,6 +305,25 @@ class AppServer:
                 else:
                     current_queue.append({"type": "keyword", "value": new_term})
 
+        if not all_reels and not creator_fallback:
+            logger.warning(
+                "A busca direta SERP do Instagram retornou 0 Reels (endpoints bloqueados/vazios). "
+                "Ativando recuperação automática via criadores de autoridade do nicho..."
+            )
+            all_reels.extend(
+                collector.search_reels_via_niche_creators(
+                    query, amount=limit, min_taken_at=min_taken_at
+                )
+            )
+            for kw in strategy.search_keywords[:3]:
+                if len(all_reels) >= limit:
+                    break
+                all_reels.extend(
+                    collector.search_reels_via_niche_creators(
+                        kw, amount=limit - len(all_reels), min_taken_at=min_taken_at
+                    )
+                )
+
         ranked_reels = sort_reels_by_viral_score(all_reels)
 
         # 4. Transcrição com Whisper e Visão Computacional dos Top N
@@ -294,11 +336,15 @@ class AppServer:
             )
             ranked_reels = audio_mgr.process_top_reels(ranked_reels, top_n=top_transcribe)
 
-        # 5. Análise do Gemini
+        # 5. Análise do Gemini (com enriquecimento RAG)
         analysis = None
         if not no_analysis and ranked_reels:
+            rag_service = RAGService()
+            _, rag_context = rag_service.retrieve_context(f"copywriting marketing ganchos retencao {query}")
             analyzer = ViralAnalyzer(gemini_client=gemini_client)
-            analysis = analyzer.analyze_top_reels(ranked_reels[:10], niche_topic=query)
+            analysis = analyzer.analyze_top_reels(
+                ranked_reels[:10], niche_topic=query, rag_context=rag_context
+            )
 
         # 6. Exportação dos relatórios
         paths = exporter.export_all(
@@ -378,7 +424,7 @@ class AppServer:
             proxy=settings.instagram_proxy,
         )
         client = session_mgr.get_authenticated_client()
-        collector = InstagramCollector(client=client)
+        collector = InstagramCollector(client=client, niche_context=query)
         exporter = ReportExporter(output_dir=settings.outputs_dir)
 
         # 1. Obtenção do perfil
@@ -399,11 +445,16 @@ class AppServer:
             )
             ranked_reels = audio_mgr.process_top_reels(ranked_reels, top_n=top_transcribe)
 
-        # 4. Análise com Gemini
+        # 4. Análise com Gemini (com enriquecimento RAG)
         analysis = None
         if not no_analysis and ranked_reels and gemini_client:
+            rag_service = RAGService()
+            query_rag = f"posicionamento bio copywriting ganchos roteiros {profile.category} {profile.biography[:150]}"
+            _, rag_context = rag_service.retrieve_context(query_rag)
             analyzer = ProfileAnalyzer(gemini_client=gemini_client)
-            analysis = analyzer.analyze_profile(profile=profile, reels=ranked_reels)
+            analysis = analyzer.analyze_profile(
+                profile=profile, reels=ranked_reels, rag_context=rag_context
+            )
 
         # 5. Exportação
         paths = exporter.export_profile_all(
@@ -533,6 +584,100 @@ class AppServer:
                 "Content-Disposition": f'attachment; filename="{clean_name}"',
             },
         )
+
+    async def handle_rag_list(self, request: web.Request) -> web.Response:
+        """Retorna a lista de documentos indexados e estatísticas da base RAG."""
+        try:
+            rag = RAGService()
+            docs = [d.model_dump() for d in rag.list_documents()]
+            stats = rag.get_stats()
+            return web.json_response({"documents": docs, "stats": stats})
+        except Exception as exc:
+            return web.json_response({"error": str(exc)}, status=500)
+
+    async def handle_rag_upload(self, request: web.Request) -> web.Response:
+        """Recebe arquivos .txt para indexação na base vetorial RAG."""
+        rag = RAGService()
+        uploaded_results = []
+
+        if request.content_type.startswith("multipart/"):
+            reader = await request.multipart()
+            while True:
+                field = await reader.next()
+                if field is None:
+                    break
+                if field.filename:
+                    filename = field.filename
+                    content_bytes = await field.read(decode=False)
+                    try:
+                        content_str = content_bytes.decode("utf-8")
+                    except UnicodeDecodeError:
+                        content_str = content_bytes.decode("latin-1", errors="ignore")
+
+                    try:
+                        meta = rag.ingest_txt(filename, content_str)
+                        uploaded_results.append(meta.model_dump())
+                    except Exception as e:
+                        logger.error(f"Erro ao ingerir {filename}: {e}")
+                        return web.json_response({"error": f"Erro em '{filename}': {e}"}, status=400)
+        else:
+            try:
+                body = await request.json()
+            except Exception:
+                return web.json_response({"error": "Formato de requisição inválido."}, status=400)
+
+            filename = body.get("filename", "documento.txt")
+            content = body.get("content", "")
+            if not content:
+                return web.json_response({"error": "O conteúdo do documento não pode ser vazio."}, status=400)
+
+            try:
+                meta = rag.ingest_txt(filename, content)
+                uploaded_results.append(meta.model_dump())
+            except Exception as e:
+                return web.json_response({"error": str(e)}, status=400)
+
+        return web.json_response({
+            "success": True,
+            "uploaded": uploaded_results,
+            "stats": rag.get_stats(),
+        })
+
+    async def handle_rag_delete(self, request: web.Request) -> web.Response:
+        """Remove um documento da base RAG."""
+        filename = request.match_info.get("filename", "")
+        rag = RAGService()
+        deleted = rag.delete_document(filename)
+        return web.json_response({"success": deleted, "stats": rag.get_stats()})
+
+    async def handle_rag_query(self, request: web.Request) -> web.Response:
+        """Executa uma consulta semântica de teste na base RAG."""
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Formato JSON inválido."}, status=400)
+
+        query = body.get("query", "").strip()
+        top_k = int(body.get("top_k", 4))
+        if not query:
+            return web.json_response({"error": "Consulta não pode ser vazia."}, status=400)
+
+        rag = RAGService()
+        chunks, formatted_context = rag.retrieve_context(query, top_k=top_k)
+        return web.json_response({
+            "query": query,
+            "total_found": len(chunks),
+            "results": [
+                {
+                    "filename": c.chunk.filename,
+                    "chunk_index": c.chunk.chunk_index,
+                    "content": c.chunk.content,
+                    "similarity": c.similarity,
+                }
+                for c in chunks
+            ],
+            "formatted_context": formatted_context,
+        })
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8000) -> None:

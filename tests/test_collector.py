@@ -119,6 +119,162 @@ class TestInstagramCollector(unittest.TestCase):
         self.assertEqual(len(reels), 1)
         self.assertEqual(reels[0].code, "RecentCode")
 
+    def test_extract_topic_keywords(self):
+        query = "transformação em harmonização facial com preenchimento"
+        keywords = InstagramCollector.extract_topic_keywords(query)
+        self.assertIn("transformacao", keywords)
+        self.assertIn("harmonizacao", keywords)
+        self.assertIn("facial", keywords)
+        self.assertIn("preenchimento", keywords)
+        self.assertNotIn("em", keywords)
+        self.assertNotIn("com", keywords)
+
+    def test_is_content_relevant(self):
+        query = "transformação em harmonização facial"
+
+        # 1. Conteúdo relevante (com hashtags e termos)
+        c1 = "Resultado incrível de harmonização facial e preenchimento labial #harmonizacaofacial"
+        self.assertTrue(InstagramCollector.is_content_relevant(c1, query))
+
+        # 2. Conteúdo de transformação com stem
+        c2 = "Veja essa transformação do paciente antes e depois"
+        self.assertTrue(InstagramCollector.is_content_relevant(c2, query))
+
+        # 3. Conteúdo off-topic pessoal de criador (viagem / praia)
+        c3 = "Curtindo o domingo de folga na praia com a família! #viagem #ferias"
+        self.assertFalse(InstagramCollector.is_content_relevant(c3, query))
+
+        # 4. Meme ou bastidor genérico sem relação
+        c4 = "Quando o colega de trabalho esquece a chave do carro kkkk #humor #meme"
+        self.assertFalse(InstagramCollector.is_content_relevant(c4, query))
+
+    def test_search_reels_via_niche_creators_filters_off_topic(self):
+        # Simula criador encontrado
+        mock_user = SimpleNamespace(pk="101010", username="dr_especialista")
+        self.mock_client.search_users.return_value = [mock_user]
+
+        # Simula 2 reels do criador: um técnico sobre o tema e outro off-topic pessoal
+        reel_on_topic = SimpleNamespace(
+            pk="555111",
+            code="OnTopicReel",
+            caption_text="Hoje vamos falar de harmonização facial e estética #harmonizacao",
+            video_duration=30.0,
+            taken_at=None,
+            media_type=2,
+            product_type="clips",
+            user=mock_user,
+            view_count=50000,
+            like_count=2500,
+            comment_count=180,
+        )
+        reel_off_topic = SimpleNamespace(
+            pk="555222",
+            code="OffTopicReel",
+            caption_text="Passeando no parque com meu cachorro! Dia lindo!",
+            video_duration=20.0,
+            taken_at=None,
+            media_type=2,
+            product_type="clips",
+            user=mock_user,
+            view_count=120000,  # Vídeo pessoal que viralizou mais
+            like_count=9000,
+            comment_count=400,
+        )
+
+        self.mock_client.user_clips_v1.return_value = [reel_on_topic, reel_off_topic]
+
+        results = self.collector.search_reels_via_niche_creators("harmonização facial", amount=10)
+
+        # Deve aprovar APENAS o reel temático e descartar o off-topic
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].code, "OnTopicReel")
+        self.assertEqual(results[0].author_username, "dr_especialista")
+
+    def test_search_reels_disable_creator_fallback(self):
+        # Simula busca direta retornando vazio
+        self.mock_client.fbsearch_reels_v2.return_value = {"reels_serp_modules": []}
+        self.mock_client.media_search.return_value = []
+
+        from unittest.mock import patch
+        with patch.object(self.collector, "search_reels_via_niche_creators") as mock_niche:
+            # 1. Com enable_creator_fallback = False -> NÃO deve chamar a mineração de criadores
+            res_disabled = self.collector.search_reels_by_keyword(
+                "harmonização facial", amount=10, enable_creator_fallback=False
+            )
+            mock_niche.assert_not_called()
+            self.assertEqual(len(res_disabled), 0)
+
+            # 2. Com enable_creator_fallback = True -> DEVE chamar a mineração de criadores
+            mock_niche.return_value = []
+            res_enabled = self.collector.search_reels_by_keyword(
+                "harmonização facial", amount=10, enable_creator_fallback=True
+            )
+            mock_niche.assert_called_once()
+
+    def test_extract_topic_keywords_preserves_ia_and_splits_hashtags(self):
+        kw1 = InstagramCollector.extract_topic_keywords("automação de processos com IA")
+        self.assertIn("ia", kw1)
+        self.assertIn("automacao", kw1)
+        self.assertIn("processos", kw1)
+
+        kw2 = InstagramCollector.extract_topic_keywords("automação com Inteligência Artificial")
+        self.assertIn("inteligencia", kw2)
+        self.assertIn("artificial", kw2)
+        self.assertIn("ia", kw2)
+
+        kw_tag1 = InstagramCollector.extract_topic_keywords("automacaodeprocessos")
+        self.assertEqual(kw_tag1, ["automacao", "processos"])
+
+        kw_tag2 = InstagramCollector.extract_topic_keywords("iaparaempresas")
+        self.assertEqual(kw_tag2, ["ia", "empresas"])
+
+    def test_calculate_relevance_score_blocks_false_positives_and_uses_context(self):
+        # 'ia' não pode casar dentro de 'dia', 'praia' ou 'familia'
+        self.assertEqual(
+            InstagramCollector.calculate_relevance_score(
+                "Bom dia família na praia hoje! #sol", "automação com IA"
+            ),
+            0,
+        )
+        # 'tept' não pode casar dentro de 'temptation'
+        self.assertEqual(
+            InstagramCollector.calculate_relevance_score(
+                "Férias incríveis no Temptation Cancun Resort", "estresse pós traumático tept"
+            ),
+            0,
+        )
+        # Deve casar '#ia' e somar bônus multi-pilar quando combina automação + IA
+        multi_score = InstagramCollector.calculate_relevance_score(
+            "Automatize processos da sua empresa com #ia e produtividade",
+            "automação de processos de empresas com Inteligência Artificial",
+        )
+        single_score = InstagramCollector.calculate_relevance_score(
+            "Use essa dica com #ia hoje",
+            "automação de processos de empresas com Inteligência Artificial",
+        )
+        self.assertGreater(multi_score, single_score)
+        self.assertGreater(single_score, 0)
+
+        # Criador com handle do nicho mas legenda off-topic de férias deve ser rejeitado (score 0)
+        off_topic_media = SimpleNamespace(
+            caption_text="Curtindo o domingo na praia com a família! #ferias",
+            user=SimpleNamespace(username="automacao_ia", full_name="Automação com IA"),
+        )
+        self.assertEqual(
+            InstagramCollector.calculate_relevance_score(off_topic_media, "automação com IA"),
+            0,
+        )
+
+    def test_clean_query_variations_prioritizes_short_high_density_terms(self):
+        long_query = (
+            "automação de processos de empresas com Inteligência Artificial para ter mais produtividade"
+        )
+        variations = InstagramCollector.clean_query_variations(long_query)
+        self.assertNotIn(long_query, variations)
+        self.assertIn("automacao ia", variations[:3])
+        self.assertIn("automacao processos", variations[:6])
+        self.assertTrue(all(len(v.split()) <= 3 for v in variations))
+
 
 if __name__ == "__main__":
     unittest.main()

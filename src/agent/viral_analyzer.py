@@ -14,8 +14,13 @@ class ViralAnalyzer:
     def __init__(self, gemini_client: GeminiClient):
         self.gemini = gemini_client
 
-    def analyze_top_reels(self, top_reels: list[ReelItem], niche_topic: str) -> ViralAnalysis:
-        """Examina os Top Reels e extrai inteligência de conteúdo acionável."""
+    def analyze_top_reels(
+        self,
+        top_reels: list[ReelItem],
+        niche_topic: str,
+        rag_context: str = "",
+    ) -> ViralAnalysis:
+        """Examina os Top Reels e extrai inteligência de conteúdo acionável, fundamentada na base RAG."""
         if not top_reels:
             raise ValueError("Nenhum Reel fornecido para análise.")
 
@@ -50,15 +55,18 @@ class ViralAnalyzer:
 
             reels_data.append("\n".join(reel_lines))
 
+        rag_section = f"\n{rag_context}\n" if rag_context else ""
+
         prompt = f"""
         Nicho pesquisado: "{niche_topic}"
-
+        {rag_section}
         Abaixo estão os dados reais dos Reels com maior engajamento e viralidade encontrados no Instagram,
         incluindo métricas, transcrições de áudio com timestamps e a análise visual dos 3 primeiros segundos de cada vídeo:
 
         {chr(10).join(reels_data)}
 
-        Faça a engenharia reversa desses vídeos combinando a análise de fala, métricas e o impacto visual dos primeiros 3 segundos.
+        Faça a engenharia reversa desses vídeos combinando a análise de fala, métricas e o impacto visual dos primeiros 3 segundos,
+        utilizando as referências técnicas de marketing da base RAG (se presentes) para enriquecer o diagnóstico.
         """
 
         return self.gemini.generate_structured(

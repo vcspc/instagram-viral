@@ -76,6 +76,9 @@
       <button onclick="switchTab('transcribe')" id="tab-btn-transcribe" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
         <i data-lucide="file-audio" class="w-4 h-4"></i> Transcrição de Reels
       </button>
+      <button onclick="switchTab('rag')" id="tab-btn-rag" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+        <i data-lucide="book-open" class="w-4 h-4"></i> Base RAG (Marketing)
+      </button>
       <button onclick="switchTab('reports')" id="tab-btn-reports" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
         <i data-lucide="folder" class="w-4 h-4"></i> Relatórios & Downloads
       </button>
@@ -144,6 +147,23 @@
             <div>
               <label class="block text-slate-400 font-medium mb-1">Rodadas do Agente</label>
               <input type="number" id="search-rounds" value="2" min="1" max="5" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-2 text-slate-200 focus:outline-none focus:border-teal-500">
+            </div>
+          </div>
+
+          <!-- Método 2 Toggle Row -->
+          <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs">
+            <div class="flex items-start gap-3">
+              <input type="checkbox" id="search-creator-fallback" checked
+                class="mt-0.5 w-4 h-4 rounded text-teal-500 focus:ring-teal-500 bg-slate-900 border-slate-700 cursor-pointer">
+              <div>
+                <label for="search-creator-fallback" class="font-semibold text-slate-200 cursor-pointer flex items-center gap-2">
+                  <span>Habilitar Método 2 (Mineração via Criadores de Autoridade do Nicho)</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-teal-500/10 text-teal-400 border border-teal-500/20">Fallback Inteligente</span>
+                </label>
+                <p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                  Quando ativo, se a busca direta do Instagram trouxer poucos vídeos ou sofrer shadow-throttle, o sistema minera e filtra os Reels dos principais criadores do nicho com validação temática estrita. Se desmarcado, a pesquisa usará estritamente os resultados diretos da SERP do Instagram.
+                </p>
+              </div>
             </div>
           </div>
         </form>
@@ -293,6 +313,125 @@
 
       <!-- Transcribe Results Container -->
       <div id="transcribe-results" class="hidden space-y-6"></div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB: BASE DE CONHECIMENTO RAG (MARKETING)  -->
+    <!-- ========================================== -->
+    <section id="tab-rag" class="hidden space-y-6">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl backdrop-blur space-y-6">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <h2 class="text-lg font-bold text-white flex items-center gap-2">
+              <i data-lucide="book-open" class="w-5 h-5 text-teal-400"></i> Base de Conhecimento RAG de Marketing
+            </h2>
+            <p class="text-sm text-slate-400 mt-0.5">Alimente a IA com documentos técnicos (.txt) sobre copywriting, ganchos e vendas para enriquecer a análise final.</p>
+          </div>
+
+          <!-- Stats Badge Row -->
+          <div class="flex items-center gap-3">
+            <div class="px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-center">
+              <span id="rag-stat-docs" class="block text-base font-bold text-teal-400">0</span>
+              <span class="text-[10px] text-slate-500 uppercase tracking-wider">Documentos</span>
+            </div>
+            <div class="px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-center">
+              <span id="rag-stat-chunks" class="block text-base font-bold text-emerald-400">0</span>
+              <span class="text-[10px] text-slate-500 uppercase tracking-wider">Chunks Vetoriais</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Grid: Upload + Teste de Busca -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+          <!-- Upload Box -->
+          <div class="space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-1.5">
+              <i data-lucide="upload-cloud" class="w-4 h-4 text-teal-400"></i> Upload de Documentos Técnicos (.txt)
+            </h3>
+
+            <div id="drop-zone" class="border-2 border-dashed border-slate-700 hover:border-teal-500/80 rounded-2xl p-6 text-center cursor-pointer transition bg-slate-950/60"
+                 onclick="document.getElementById('rag-file-input').click()">
+              <input type="file" id="rag-file-input" multiple accept=".txt" class="hidden" onchange="handleFileSelect(event)">
+              <div class="w-12 h-12 rounded-full bg-teal-500/10 text-teal-400 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="file-text" class="w-6 h-6"></i>
+              </div>
+              <p class="text-xs text-white font-medium">Clique para selecionar ou arraste arquivos <span class="text-teal-400 font-mono">.txt</span> aqui</p>
+              <p class="text-[11px] text-slate-500 mt-1">Materiais sobre ganchos, copywriting, personas, roteiros e psicologia de vendas</p>
+            </div>
+
+            <!-- Paste text direct -->
+            <details class="text-xs">
+              <summary class="text-slate-400 hover:text-slate-200 cursor-pointer select-none font-medium flex items-center gap-1.5">
+                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Ou colar texto diretamente para indexar
+              </summary>
+              <div class="mt-3 space-y-3 p-4 rounded-xl bg-slate-950 border border-slate-800">
+                <input type="text" id="rag-manual-name" placeholder="Nome do documento (ex: framework_copywriting.txt)"
+                  class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-xs focus:outline-none focus:border-teal-500">
+                <textarea id="rag-manual-content" rows="4" placeholder="Cole o texto técnico de marketing aqui..."
+                  class="w-full p-3 bg-slate-900 border border-slate-700 rounded-lg text-white font-sans text-xs focus:outline-none focus:border-teal-500"></textarea>
+                <button type="button" onclick="submitManualText()" id="btn-rag-manual" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-teal-400 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Indexar Conteúdo com Embeddings
+                </button>
+              </div>
+            </details>
+          </div>
+
+          <!-- Semantic Search Test Box -->
+          <div class="space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-4 h-4 text-emerald-400"></i> Testar Busca Semântica no RAG
+            </h3>
+
+            <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-xs">
+              <p class="text-slate-400">Digite um tema ou dúvida para testar a recuperação vetorial de trechos:</p>
+              <div class="flex gap-2">
+                <input type="text" id="rag-query-input" placeholder="Ex: Como prender a atenção nos primeiros 3 segundos?"
+                  class="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500">
+                <button type="button" onclick="testRagSearch()" id="btn-rag-search" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium flex items-center gap-1.5 transition">
+                  <i data-lucide="search" class="w-3.5 h-3.5"></i> Testar
+                </button>
+              </div>
+
+              <!-- Search Test Output -->
+              <div id="rag-query-output" class="hidden space-y-2 pt-2 max-h-64 overflow-y-auto"></div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Documents Table -->
+        <div class="pt-4 border-t border-slate-800">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-white flex items-center gap-1.5">
+              <i data-lucide="database" class="w-4 h-4 text-teal-400"></i> Documentos Indexados na Base
+            </h3>
+            <button onclick="loadRagData()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 rounded-lg flex items-center gap-1 transition">
+              <i data-lucide="refresh-cw" class="w-3 h-3"></i> Atualizar
+            </button>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-300">
+              <thead class="text-slate-400 bg-slate-950/60 uppercase border-b border-slate-800">
+                <tr>
+                  <th class="py-3 px-4">Nome do Arquivo</th>
+                  <th class="py-3 px-4">Data do Upload</th>
+                  <th class="py-3 px-4 text-right">Tamanho</th>
+                  <th class="py-3 px-4 text-right">Chunks Indexados</th>
+                  <th class="py-3 px-4 text-right">Ação</th>
+                </tr>
+              </thead>
+              <tbody id="rag-docs-table-body" class="divide-y divide-slate-800/60 font-mono">
+                <tr>
+                  <td colspan="5" class="py-8 text-center text-slate-500 font-sans">Nenhum documento adicionado ainda.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
     </section>
 
     <!-- ========================================== -->
@@ -481,7 +620,7 @@
         activeBtn.classList.add('border-teal-500', 'text-teal-400');
       }
 
-      ['search', 'profile', 'transcribe', 'reports', 'settings'].forEach(id => {
+      ['search', 'profile', 'transcribe', 'rag', 'reports', 'settings'].forEach(id => {
         const el = document.getElementById(`tab-${id}`);
         if (el) el.classList.add('hidden');
       });
@@ -490,6 +629,9 @@
 
       if (tabId === 'reports') {
         loadReportsList();
+      }
+      if (tabId === 'rag') {
+        loadRagData();
       }
       if (tabId === 'settings') {
         loadSettings();
@@ -571,6 +713,7 @@
       const topTranscribe = Number(document.getElementById('search-top-transcribe').value);
       const language = document.getElementById('search-language').value;
       const rounds = Number(document.getElementById('search-rounds').value);
+      const creatorFallback = document.getElementById('search-creator-fallback') ? document.getElementById('search-creator-fallback').checked : true;
 
       const loadingEl = document.getElementById('search-loading');
       const resultsEl = document.getElementById('search-results');
@@ -591,6 +734,7 @@
             top_transcribe: topTranscribe,
             language,
             rounds,
+            creator_fallback: creatorFallback,
           })
         });
 
@@ -1213,6 +1357,13 @@
                         <span>Data: ${dateStr}</span>
                         ${t ? `<span>Idioma: ${t.language.toUpperCase()}</span>` : ''}
                       </div>
+                      <div class="flex flex-wrap items-center gap-2 text-xs mt-2">
+                        <span class="px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 font-mono">👁️ ${formatNumber(r.metrics.views)} views</span>
+                        <span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono">❤️ ${formatNumber(r.metrics.likes)} likes</span>
+                        <span class="px-2 py-0.5 rounded bg-yellow-500/10 text-yellow-400 font-mono">💬 ${formatNumber(r.metrics.comments)} comentários</span>
+                        <span class="px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 font-mono">🔄 ${formatNumber(r.metrics.shares)} compartilhamentos</span>
+                        <span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 font-mono">🔖 ${formatNumber(r.metrics.saves)} salvamentos</span>
+                      </div>
                     </div>
                     <div class="flex items-center gap-2">
                       <a href="${r.url}" target="_blank" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-teal-400 rounded-lg text-xs font-medium flex items-center gap-1.5 transition">
@@ -1367,11 +1518,190 @@
       }
     }
 
+    // ==========================================
+    // RAG Knowledge Base Logic
+    // ==========================================
+    async function loadRagData() {
+      try {
+        const res = await fetch('/api/rag/documents');
+        const data = await res.json();
+
+        const docs = data.documents || [];
+        const stats = data.stats || {};
+
+        document.getElementById('rag-stat-docs').textContent = stats.total_documents || 0;
+        document.getElementById('rag-stat-chunks').textContent = stats.total_chunks || 0;
+
+        const tbody = document.getElementById('rag-docs-table-body');
+        if (docs.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-500 font-sans">Nenhum documento .txt adicionado ainda. Faça upload acima para enriquecer suas análises com IA!</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = docs.map(d => `
+          <tr class="hover:bg-slate-800/30 transition">
+            <td class="py-3 px-4 text-white font-medium flex items-center gap-2">
+              <i data-lucide="file-text" class="w-4 h-4 text-teal-400"></i> ${d.filename}
+            </td>
+            <td class="py-3 px-4 text-slate-400 font-sans">${d.uploaded_at}</td>
+            <td class="py-3 px-4 text-right text-slate-400">${(d.char_count / 1024).toFixed(1)} KB</td>
+            <td class="py-3 px-4 text-right text-emerald-400 font-bold">${d.chunk_count}</td>
+            <td class="py-3 px-4 text-right">
+              <button onclick="deleteRagDoc('${d.filename}')" class="px-2.5 py-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 rounded-lg text-xs font-sans font-medium inline-flex items-center gap-1 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Excluir
+              </button>
+            </td>
+          </tr>
+        `).join('');
+        lucide.createIcons();
+      } catch (err) {
+        console.error('Falha ao carregar dados do RAG:', err);
+      }
+    }
+
+    async function handleFileSelect(event) {
+      const files = event.target.files;
+      if (!files || files.length === 0) return;
+
+      const formData = new FormData();
+      for (const file of files) {
+        if (file.name.toLowerCase().endsWith('.txt')) {
+          formData.append('files', file);
+        }
+      }
+
+      showToast(`Enviando e indexando ${files.length} arquivo(s) com embeddings Gemini...`);
+      try {
+        const res = await fetch('/api/rag/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Erro no upload.');
+        }
+
+        showToast(`Documento(s) indexado(s) com sucesso na base vetorial!`);
+        loadRagData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    async function submitManualText() {
+      const nameInput = document.getElementById('rag-manual-name');
+      const contentInput = document.getElementById('rag-manual-content');
+      const btn = document.getElementById('btn-rag-manual');
+
+      let filename = nameInput.value.trim() || 'framework_marketing.txt';
+      if (!filename.toLowerCase().endsWith('.txt')) filename += '.txt';
+      const content = contentInput.value.trim();
+
+      if (!content) {
+        showToast('Por favor, cole o texto antes de indexar.', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/rag/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename, content }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Erro ao indexar texto.');
+        }
+
+        showToast(`'${filename}' indexado com sucesso no RAG!`);
+        nameInput.value = '';
+        contentInput.value = '';
+        loadRagData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deleteRagDoc(filename) {
+      if (!confirm(`Deseja realmente remover o documento '${filename}' e todos os seus vetores da base de conhecimento?`)) {
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/rag/documents/${encodeURIComponent(filename)}`, {
+          method: 'DELETE',
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Erro ao excluir.');
+        }
+
+        showToast(`'${filename}' removido com sucesso.`);
+        loadRagData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function testRagSearch() {
+      const input = document.getElementById('rag-query-input');
+      const output = document.getElementById('rag-query-output');
+      const btn = document.getElementById('btn-rag-search');
+      const query = input.value.trim();
+
+      if (!query) {
+        showToast('Digite uma consulta para testar a busca.', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      output.classList.remove('hidden');
+      output.innerHTML = '<p class="text-xs text-slate-500 font-mono">Buscando na base vetorial com Gemini Embeddings...</p>';
+
+      try {
+        const res = await fetch('/api/rag/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, top_k: 4 }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Erro na consulta.');
+        }
+
+        const results = data.results || [];
+        if (results.length === 0) {
+          output.innerHTML = '<p class="text-xs text-amber-400 font-sans">Nenhum trecho relevante encontrado para esta consulta. Tente adicionar mais documentos .txt na base.</p>';
+          return;
+        }
+
+        output.innerHTML = results.map((r, i) => `
+          <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-mono">
+              <span class="text-teal-400 font-bold">#${i+1} • ${r.filename} (Trecho ${r.chunk_index+1})</span>
+              <span class="text-emerald-400 font-bold">Similaridade: ${(r.similarity * 100).toFixed(1)}%</span>
+            </div>
+            <p class="text-xs text-slate-300 font-sans leading-relaxed">"${r.content}"</p>
+          </div>
+        `).join('');
+      } catch (err) {
+        output.innerHTML = `<p class="text-xs text-rose-400 font-sans">Erro: ${err.message}</p>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     // Init
     document.addEventListener('DOMContentLoaded', () => {
       lucide.createIcons();
       checkStatus();
       loadSettings();
+      loadRagData();
     });
   </script>
 </body>

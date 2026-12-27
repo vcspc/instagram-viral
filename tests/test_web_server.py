@@ -84,6 +84,60 @@ class TestWebServer(AioHTTPTestCase):
             self.assertTrue(data2.get("success"))
             self.assertEqual(data2.get("markdown_file"), "transcricoes_test.md")
 
+    @unittest_run_loop
+    async def test_api_rag_list(self):
+        resp = await self.client.get("/api/rag/documents")
+        self.assertEqual(resp.status, 200)
+        data = await resp.json()
+        self.assertIn("documents", data)
+        self.assertIn("stats", data)
+
+    @unittest_run_loop
+    async def test_api_rag_query_empty(self):
+        resp = await self.client.post("/api/rag/query", json={"query": ""})
+        self.assertEqual(resp.status, 400)
+
+    @unittest_run_loop
+    async def test_api_rag_upload_json_mock(self):
+        from unittest.mock import patch
+        from src.rag.models import DocumentMeta
+        mock_meta = DocumentMeta(
+            id=1,
+            filename="teste.txt",
+            uploaded_at="04/11/2026 12:00:00",
+            char_count=150,
+            chunk_count=1,
+        )
+        with patch("src.rag.service.RAGService.ingest_txt", return_value=mock_meta):
+            resp = await self.client.post("/api/rag/upload", json={"filename": "teste.txt", "content": "Texto de teste"})
+            self.assertEqual(resp.status, 200)
+            data = await resp.json()
+            self.assertTrue(data.get("success"))
+            self.assertEqual(len(data.get("uploaded")), 1)
+
+    @unittest_run_loop
+    async def test_api_search_creator_fallback_forwarding(self):
+        from unittest.mock import patch
+        mock_result = {
+            "query": "bolo de cenoura",
+            "total_reels": 0,
+            "reels": [],
+        }
+        with patch("src.web.server.AppServer._execute_search_sync", return_value=mock_result) as mock_sync:
+            resp = await self.client.post(
+                "/api/search",
+                json={
+                    "query": "bolo de cenoura",
+                    "creator_fallback": False,
+                },
+            )
+            self.assertEqual(resp.status, 200)
+            # Verifica que creator_fallback=False foi repassado para _execute_search_sync
+            mock_sync.assert_called_once()
+            args, kwargs = mock_sync.call_args
+            # O último argumento posicional é creator_fallback
+            self.assertFalse(args[-1])
+
 
 if __name__ == "__main__":
     unittest.main()

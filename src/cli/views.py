@@ -124,8 +124,10 @@ def render_transcripts_panel(reels: list[ReelItem]) -> None:
         return
 
     for idx, reel in enumerate(examined, 1):
+        m = reel.metrics
         content = [
-            f"[bold cyan]Link:[/bold cyan] {reel.url}  •  [bold yellow]Viral Score:[/bold yellow] {reel.metrics.viral_score:.1f}  •  [bold green]Views:[/bold green] {format_number(reel.metrics.views)}",
+            f"[bold cyan]Link:[/bold cyan] {reel.url}  •  [bold yellow]Viral Score:[/bold yellow] {m.viral_score:.1f}  •  [bold green]Views:[/bold green] {format_number(m.views)}",
+            f"[bold white]Likes:[/bold white] {format_number(m.likes)}  •  [bold white]Comments:[/bold white] {format_number(m.comments)}  •  [bold cyan]Shares:[/bold cyan] {format_number(m.shares)}  •  [bold yellow]Saves:[/bold yellow] {format_number(m.saves)}",
             f"[bold magenta]Duração:[/bold magenta] {reel.duration:.1f}s",
         ]
 

@@ -1,11 +1,50 @@
 """Patches de compatibilidade para instagrapi e bibliotecas de terceiros."""
 import logging
+import os
+import shutil
+import tempfile
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 
+def _ensure_ascii_ca_bundle() -> str | None:
+    """Garante um caminho puramente ASCII para o cacert.pem no Windows (evita erro curl 77)."""
+    try:
+        import certifi
+
+        src_ca = Path(certifi.where())
+        if not src_ca.exists():
+            return None
+
+        src_str = str(src_ca)
+        if src_str.isascii():
+            return src_str
+
+        candidates = [
+            Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "InstagramViral" / "cacert.pem",
+            Path("C:/Users/Public/InstagramViral/cacert.pem"),
+            Path(tempfile.gettempdir()) / "ig_cacert.pem",
+        ]
+
+        for dest in candidates:
+            dest_str = str(dest)
+            if not dest_str.isascii():
+                continue
+            try:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if not dest.exists() or dest.stat().st_size != src_ca.stat().st_size:
+                    shutil.copyfile(src_ca, dest)
+                return dest_str
+            except Exception:
+                continue
+    except Exception as exc:
+        logger.debug(f"Aviso ao preparar bundle CA ASCII: {exc}")
+    return None
+
+
 def apply_patches():
-    """Aplica correções em tempo de execução para instagrapi e PyAV."""
+    """Aplica correções em tempo de execução para instagrapi, SSL/curl_cffi e PyAV."""
     # 1. Patch de password_publickeys no instagrapi (substitui o endpoint 404 qe/sync)
     try:
         from instagrapi.mixins.password import PasswordMixin
@@ -61,6 +100,62 @@ def apply_patches():
             logger.debug("Patch av.open aplicado com sucesso.")
     except Exception as exc:
         logger.debug(f"Aviso ao aplicar patch PyAV: {exc}")
+
+    # 3. Patch SSL para curl_cffi no Windows em caminhos com acentos (erro libcurl 77)
+    try:
+        ascii_ca = _ensure_ascii_ca_bundle()
+        if ascii_ca:
+            for env_var in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+                cur_val = os.environ.get(env_var, "")
+                if not cur_val or not cur_val.isascii():
+                    os.environ[env_var] = ascii_ca
+
+        from instagrapi import transports
+        import requests.exceptions
+
+        adapter_cls = getattr(transports, "_CurlH2Adapter", None)
+        if adapter_cls is not None and hasattr(adapter_cls, "send"):
+            orig_send = adapter_cls.send
+            if not getattr(orig_send, "_patched", False):
+
+                def _safe_curl_send(
+                    self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None
+                ):
+                    effective_verify = verify
+                    if ascii_ca and (
+                        effective_verify is True
+                        or (isinstance(effective_verify, str) and not effective_verify.isascii())
+                    ):
+                        effective_verify = ascii_ca
+                    try:
+                        return orig_send(
+                            self,
+                            request,
+                            stream=stream,
+                            timeout=timeout,
+                            verify=effective_verify,
+                            cert=cert,
+                            proxies=proxies,
+                        )
+                    except requests.exceptions.SSLError as ssl_err:
+                        logger.warning(
+                            f"Falha SSL no transporte curl_cffi ({ssl_err}); tentando fallback verify=False."
+                        )
+                        return orig_send(
+                            self,
+                            request,
+                            stream=stream,
+                            timeout=timeout,
+                            verify=False,
+                            cert=cert,
+                            proxies=proxies,
+                        )
+
+                _safe_curl_send._patched = True
+                adapter_cls.send = _safe_curl_send
+                logger.debug("Patch _CurlH2Adapter.send (SSL ASCII/fallback) aplicado com sucesso.")
+    except Exception as exc:
+        logger.debug(f"Aviso ao aplicar patch SSL curl_cffi: {exc}")
 
 
 # Aplica automaticamente ao importar o módulo

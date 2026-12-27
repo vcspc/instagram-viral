@@ -60,9 +60,11 @@ class ReelMetrics(BaseModel):
     views: int = Field(default=0, description="Contagem total de visualizações/plays")
     likes: int = Field(default=0, description="Contagem de curtidas")
     comments: int = Field(default=0, description="Contagem de comentários")
+    shares: int = Field(default=0, description="Contagem de compartilhamentos (quando disponível)")
+    saves: int = Field(default=0, description="Contagem de salvamentos (quando disponível)")
     engagement_rate: float = Field(
         default=0.0,
-        description="Taxa de engajamento percentual baseada em views: ((likes+comments)/views)*100"
+        description="Taxa de engajamento percentual baseada em views: ((likes+comments+shares+saves)/views)*100"
     )
     discussion_ratio: float = Field(
         default=0.0,

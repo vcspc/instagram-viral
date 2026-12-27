@@ -94,6 +94,12 @@ def search(
         "--lang",
         help="Idioma para transcrição do Whisper: 'pt' (padrão, português brasileiro), 'en', 'es', etc., ou 'auto' para detecção automática.",
     ),
+    creator_fallback: bool = typer.Option(
+        True,
+        "--creator-fallback/--no-creator-fallback",
+        "--method-2/--no-method-2",
+        help="Ativar/desativar Método 2 (mineração via criadores de autoridade quando a busca direta falhar).",
+    ),
     no_analysis: bool = typer.Option(False, "--no-analysis", help="Pula a análise qualitativa final do Gemini."),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Exibe logs detalhados de depuração."),
 ) -> None:
@@ -197,13 +203,19 @@ def search(
                     if term_type == "keyword":
                         progress.add_task(description=f"Pesquisando Reels por busca textual: '{term_val}'...", total=None)
                         reels_found = collector.search_reels_by_keyword(
-                            term_val, amount=min(15, needed), min_taken_at=min_taken_at
+                            term_val,
+                            amount=min(15, needed),
+                            min_taken_at=min_taken_at,
+                            enable_creator_fallback=creator_fallback,
                         )
                         label = f"busca:'{term_val}'"
                     else:
                         progress.add_task(description=f"Pesquisando Reels na hashtag #{term_val}...", total=None)
                         reels_found = collector.search_reels_by_hashtag(
-                            term_val, amount=min(15, needed), min_taken_at=min_taken_at
+                            term_val,
+                            amount=min(15, needed),
+                            min_taken_at=min_taken_at,
+                            enable_creator_fallback=creator_fallback,
                         )
                         label = f"#{term_val}"
             except (LoginRequired, ClientUnauthorizedError):
@@ -281,13 +293,18 @@ def search(
         console.print("\n")
         render_transcripts_panel(ranked_reels)
 
-    # 8. Engenharia Reversa com Gemini (Top 10)
+    # 8. Engenharia Reversa com Gemini (Top 10) com enriquecimento RAG
     analysis = None
     if not no_analysis and len(ranked_reels) > 0:
         with Progress(SpinnerColumn("dots"), TextColumn("[progress.description]{task.description}"), console=console) as progress:
             progress.add_task(description="Gemini decodificando os ganchos e estratégias dos Top Reels...", total=None)
             try:
-                analysis = analyzer.analyze_top_reels(ranked_reels[:10], niche_topic=query)
+                from src.rag.service import RAGService
+                rag_service = RAGService()
+                _, rag_context = rag_service.retrieve_context(f"copywriting marketing ganchos retencao {query}")
+                analysis = analyzer.analyze_top_reels(
+                    ranked_reels[:10], niche_topic=query, rag_context=rag_context
+                )
             except Exception as exc:
                 console.print(f"[yellow]Aviso: Não foi possível gerar a análise qualitativa: {exc}[/yellow]")
 
@@ -469,7 +486,13 @@ def profile(
         with Progress(SpinnerColumn("dots"), TextColumn("[progress.description]{task.description}"), console=console) as progress:
             progress.add_task(description="Gemini analisando bio, posicionamento e transcrições...", total=None)
             try:
-                profile_analysis = analyzer.analyze_profile(profile=profile_data, reels=ranked_reels)
+                from src.rag.service import RAGService
+                rag_service = RAGService()
+                query_rag = f"posicionamento bio copywriting ganchos roteiros {profile_data.category} {profile_data.biography[:150]}"
+                _, rag_context = rag_service.retrieve_context(query_rag)
+                profile_analysis = analyzer.analyze_profile(
+                    profile=profile_data, reels=ranked_reels, rag_context=rag_context
+                )
             except Exception as exc:
                 console.print(f"[yellow]Aviso: Não foi possível gerar a análise da IA: {exc}[/yellow]")
 
@@ -623,4 +646,71 @@ def web_alias(
 ) -> None:
     """Alias para o comando 'ui': inicia o painel web visual no navegador."""
     ui(host=host, port=port, no_browser=no_browser)
+
+
+@app.command(name="rag")
+def rag_cli(
+    action: str = typer.Argument(
+        "list", help="Ação RAG: 'list' (listar docs), 'upload' (indexar arquivo .txt), 'search' (testar busca), 'delete' (remover doc)."
+    ),
+    target: str = typer.Argument(
+        None, help="Caminho do arquivo para upload, query para busca ou nome do arquivo para deletar."
+    ),
+) -> None:
+    """Gerencia a Base de Conhecimento RAG de documentos técnicos de marketing."""
+    from src.rag.service import RAGService
+    rag = RAGService()
+
+    act = action.lower().strip()
+    if act == "list":
+        docs = rag.list_documents()
+        stats = rag.get_stats()
+        console.print(f"\n[bold cyan]Base de Conhecimento RAG (Modelo: {stats['embedding_model']}):[/bold cyan]")
+        console.print(
+            f"Total de Documentos: [bold]{stats['total_documents']}[/bold] • Chunks: [bold]{stats['total_chunks']}[/bold] • Tamanho DB: [bold]{stats['db_size_kb']} KB[/bold]\n"
+        )
+        if not docs:
+            console.print("[dim]Nenhum documento .txt indexado ainda. Use 'upload <arquivo.txt>' ou a aba RAG na interface web.[/dim]\n")
+            return
+        for d in docs:
+            console.print(f"  [green]•[/green] [bold white]{d.filename}[/bold white] ({d.chunk_count} chunks, {d.char_count} caracteres) - {d.uploaded_at}")
+        console.print("")
+
+    elif act == "upload":
+        if not target:
+            console.print("[bold red]Erro:[/bold red] Informe o caminho do arquivo .txt. Ex: python -m src.main rag upload copywriting.txt")
+            raise typer.Exit(code=1)
+        p = Path(target)
+        if not p.exists():
+            console.print(f"[bold red]Erro:[/bold red] Arquivo '{target}' não encontrado.")
+            raise typer.Exit(code=1)
+        content = p.read_text(encoding="utf-8")
+        console.print(f"Indexando documento '{p.name}' com embeddings do Gemini...")
+        meta = rag.ingest_txt(p.name, content)
+        console.print(f"[bold green]Sucesso![/bold green] Documento '{meta.filename}' indexado em {meta.chunk_count} fragmentos.\n")
+
+    elif act == "search":
+        if not target:
+            console.print("[bold red]Erro:[/bold red] Informe o termo de busca. Ex: python -m src.main rag search 'ganchos de curiosidade'")
+            raise typer.Exit(code=1)
+        console.print(f"\nConsultando base RAG para: '{target}'...\n")
+        chunks, _ = rag.retrieve_context(target, top_k=4)
+        if not chunks:
+            console.print("[yellow]Nenhum trecho relevante encontrado.[/yellow]\n")
+            return
+        for i, c in enumerate(chunks, 1):
+            console.print(f"[bold cyan]#{i} | Fonte: {c.chunk.filename} (Trecho #{c.chunk.chunk_index+1}) | Relevância: {c.similarity*100:.1f}%[/bold cyan]")
+            console.print(f"[dim]\"{c.chunk.content}\"[/dim]\n")
+
+    elif act == "delete":
+        if not target:
+            console.print("[bold red]Erro:[/bold red] Informe o nome do arquivo a ser deletado.")
+            raise typer.Exit(code=1)
+        deleted = rag.delete_document(target)
+        if deleted:
+            console.print(f"[bold green]Documento '{target}' removido com sucesso.[/bold green]\n")
+        else:
+            console.print(f"[yellow]Documento '{target}' não encontrado na base.[/yellow]\n")
+    else:
+        console.print(f"[bold red]Ação '{action}' desconhecida. Use 'list', 'upload', 'search' ou 'delete'.[/bold red]")
 

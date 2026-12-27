@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # Gemini API
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    gemini_embedding_model: str = "gemini-embedding-001"
 
     # Instagram
     instagram_username: str = ""
@@ -29,6 +30,8 @@ class Settings(BaseSettings):
     # Diretórios
     instagram_session_dir: Path = Path("sessions")
     outputs_dir: Path = Path("outputs")
+    knowledge_base_dir: Path = Path("knowledge_base")
+    rag_top_k: int = 4
 
 
 settings = Settings()

@@ -137,8 +137,17 @@ def build_executable():
             shutil.copy2(s_file, target_sessions / s_file.name)
             print(f"[✓] Sessão ativa copiada para o pacote: {s_file.name}")
 
-    # 4. Garante diretório outputs no pacote
+    # 4. Garante diretórios outputs e knowledge_base no pacote
     (output_app_dir / "outputs").mkdir(parents=True, exist_ok=True)
+    target_kb = output_app_dir / "knowledge_base"
+    target_kb.mkdir(parents=True, exist_ok=True)
+    (target_kb / "docs").mkdir(parents=True, exist_ok=True)
+    local_kb = BASE_DIR / "knowledge_base"
+    if local_kb.exists():
+        local_db = local_kb / "vector_store.db"
+        if local_db.exists():
+            shutil.copy2(local_db, target_kb / "vector_store.db")
+            print("[✓] Banco vetorial RAG copiado para o pacote.")
 
     # 5. Cria atalho 'Iniciar-Dashboard.bat' para usuários no Windows
     if sys.platform == "win32":

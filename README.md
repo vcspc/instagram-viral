@@ -253,8 +253,10 @@ python -m src.main ui
 #### O que é possível fazer no Front-End:
 1. **Pesquisa por Nicho:** Formulário visual com filtros de período (`1w`, `1m`, `3m`, etc.), limite de vídeos, quantidade de transcrições e seletor de idioma. Exibe os cartões da estratégia do Gemini, tabela ranqueada com links diretos dos Reels, painel de transcrições com timestamps e análise qualitativa da IA.
 2. **Auditoria de Perfil:** Cartão do criador com seguidores, seguindo, contagem de posts, biografia formatada, tabela dos Reels, transcrições com timestamps e diagnóstico completo de posicionamento e roteiro.
-3. **Central de Relatórios & Downloads:** Lista todos os relatórios gerados em `outputs/`, com data, tamanho, formato e botões de download direto para **Markdown (`.md`)**, **Planilha (`.csv`)** e **JSON (`.json`)**.
-4. **Status das Integrações:** Indicadores em tempo real da conexão com o Instagram e prontidão da chave do Gemini.
+3. **Transcrição de Reels por Link:** Aba dedicada para colar quantos links de Reels quiser e transcrever os áudios completos com timestamps em um documento Markdown.
+4. **Base de Conhecimento RAG de Marketing:** Aba dedicada para upload de documentos `.txt` técnicos (metodologias de copywriting, storytelling, retenção e ganchos). Os textos são fragmentados e indexados usando o modelo oficial de embeddings do Gemini (`gemini-embedding-001`). Possui teste de busca semântica em tempo real e enriquece automaticamente as análises de nicho e perfil com uma base teórica sólida.
+5. **Central de Relatórios & Downloads:** Lista todos os relatórios gerados em `outputs/`, com data, tamanho, formato e botões de download direto para **Markdown (`.md`)**, **Planilha (`.csv`)** e **JSON (`.json`)**.
+6. **Configurações & Status:** Gerenciamento visual das chaves de API e credenciais sem tocar no terminal.
 
 #### Parâmetros da CLI (`ui` / `web`):
 - `-h, --host TEXT`: Endereço de IP local (padrão: `127.0.0.1`).
@@ -356,6 +358,25 @@ python -m src.main transcribe https://www.instagram.com/reel/ABC123xyz/ --lang e
 - `--language, --lang TEXT`: Idioma da fala para o Whisper (`pt` por padrão, `en`, `es`, `auto`).
 - `-w, --whisper-model TEXT`: Tamanho do modelo Whisper (`base`, `tiny`, `small`) (padrão: `base`).
 - `-v, --verbose`: Exibe logs detalhados de depuração.
+
+---
+
+### Modo 5: Gerenciamento da Base de Conhecimento RAG (`rag`)
+Permite gerenciar os documentos técnicos de marketing (.txt) e testar a busca semântica por linha de comando:
+
+```bash
+# Listar documentos indexados e estatísticas de chunks:
+python -m src.main rag list
+
+# Fazer upload e indexar um documento técnico (.txt):
+python -m src.main rag upload meus_documentos/copywriting_reels.txt
+
+# Testar busca semântica no banco vetorial com Gemini Embeddings:
+python -m src.main rag search "como criar ganchos de curiosidade nos 3 segundos"
+
+# Remover um documento da base:
+python -m src.main rag delete copywriting_reels.txt
+```
 
 ---
 

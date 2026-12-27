@@ -3,28 +3,35 @@ import math
 from src.models.instagram import ReelMetrics, ReelItem
 
 
-def calculate_metrics(views: int, likes: int, comments: int) -> ReelMetrics:
-    """Calcula taxas relativas e score de viralidade balanceado.
-
-    Fórmula do Viral Score:
-    Pondera likes com peso 1.0 e comentários com peso 3.5 (comentários indicam
-    alta retenção e debate no algoritmo), normalizados por escala logarítmica
-    de visualizações para evitar que vídeos com poucas views e poucas interações
-    tenham scores artificialmente inflados.
-    """
+def calculate_metrics(
+    views: int,
+    likes: int,
+    comments: int,
+    shares: int = 0,
+    saves: int = 0,
+) -> ReelMetrics:
+    """Calcula taxas relativas e score de viralidade balanceado considerando todas as métricas."""
     safe_views = max(views, 1)
     safe_likes = max(likes, 0)
     safe_comments = max(comments, 0)
+    safe_shares = max(shares, 0)
+    safe_saves = max(saves, 0)
 
     # Taxa de engajamento baseada em visualizações (%)
-    engagement_rate = round(((safe_likes + safe_comments) / safe_views) * 100, 2)
+    total_interactions = safe_likes + safe_comments + safe_shares + safe_saves
+    engagement_rate = round((total_interactions / safe_views) * 100, 2)
 
     # Razão de debate (comentários por curtida)
     discussion_ratio = round(safe_comments / max(safe_likes, 1), 4)
 
-    # Viral score ponderado
-    # Interações ponderadas:
-    interaction_weight = (safe_likes * 1.0) + (safe_comments * 3.5)
+    # Viral score ponderado:
+    # Likes (1.0), Comentários (3.5), Compartilhamentos (4.0), Salvamentos (3.0)
+    interaction_weight = (
+        (safe_likes * 1.0)
+        + (safe_comments * 3.5)
+        + (safe_shares * 4.0)
+        + (safe_saves * 3.0)
+    )
     # Fator logarítmico para suavizar grandes volumes:
     log_factor = math.log10(max(safe_views, 10)) + 1.0
     viral_score = round(interaction_weight / log_factor, 2)
@@ -33,6 +40,8 @@ def calculate_metrics(views: int, likes: int, comments: int) -> ReelMetrics:
         views=views,
         likes=likes,
         comments=comments,
+        shares=shares,
+        saves=saves,
         engagement_rate=engagement_rate,
         discussion_ratio=discussion_ratio,
         viral_score=viral_score,

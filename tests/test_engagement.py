@@ -11,10 +11,21 @@ class TestEngagement(unittest.TestCase):
         self.assertEqual(metrics.views, 10000)
         self.assertEqual(metrics.likes, 500)
         self.assertEqual(metrics.comments, 100)
+        self.assertEqual(metrics.shares, 0)
+        self.assertEqual(metrics.saves, 0)
         # Taxa de engajamento = ((500 + 100) / 10000) * 100 = 6.0%
         self.assertEqual(metrics.engagement_rate, 6.0)
         # Razão comentários/likes = 100 / 500 = 0.2
         self.assertEqual(metrics.discussion_ratio, 0.2)
+        self.assertGreater(metrics.viral_score, 0)
+
+    def test_calculate_metrics_with_shares_and_saves(self):
+        # 10.000 views, 500 likes, 100 comments, 50 shares, 80 saves
+        metrics = calculate_metrics(views=10000, likes=500, comments=100, shares=50, saves=80)
+        self.assertEqual(metrics.shares, 50)
+        self.assertEqual(metrics.saves, 80)
+        # Taxa de engajamento = ((500 + 100 + 50 + 80) / 10000) * 100 = 7.3%
+        self.assertEqual(metrics.engagement_rate, 7.3)
         self.assertGreater(metrics.viral_score, 0)
 
     def test_calculate_metrics_zero_views(self):

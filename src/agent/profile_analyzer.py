@@ -20,6 +20,7 @@ class ProfileAnalyzer:
         profile: UserProfile,
         reels: list[ReelItem],
         transcribed_reels: list[ReelItem] | None = None,
+        rag_context: str = "",
     ) -> ProfileAnalysis:
         """Examina o perfil, bio, métricas de Reels e os roteiros transcritos com timestamps."""
         logger.info(f"O Agente Gemini está auditando o perfil @{profile.username} e seus roteiros...")
@@ -61,9 +62,12 @@ class ProfileAnalyzer:
 
             transcripts_section.append("\n".join(lines))
 
+        rag_section = f"\n{rag_context}\n" if rag_context else ""
+
         prompt = f"""
         AUDITORIA DO PERFIL DO INSTAGRAM: @{profile.username}
         ====================================================
+        {rag_section}
         - Nome de Exibição: {profile.full_name or 'Não informado'}
         - Categoria: {profile.category or 'Geral'}
         - Verificado: {'Sim' if profile.is_verified else 'Não'} | Conta Comercial: {'Sim' if profile.is_business else 'Não'}
@@ -82,7 +86,8 @@ class ProfileAnalyzer:
         REELS DE MAIOR DESEMPENHO E SEUS ROTEIROS FALADOS TRANCRITOS:
         {''.join(transcripts_section) if transcripts_section else 'Nenhum reel transcrito.'}
 
-        Execute a auditoria aprofundada do perfil e decodifique os roteiros falados conforme as diretrizes do sistema.
+        Execute a auditoria aprofundada do perfil e decodifique os roteiros falados conforme as diretrizes do sistema,
+        fundamentando as recomendações nos frameworks da base RAG fornecidos.
         """
 
         return self.gemini.generate_structured(

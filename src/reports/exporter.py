@@ -95,10 +95,23 @@ class ReportExporter:
                 else f"{int(r.duration // 60):02d}m {int(r.duration % 60):02d}s"
             )
 
+            views_fmt = f"{format_number(r.metrics.views)} ({r.metrics.views:,})"
+            likes_fmt = f"{format_number(r.metrics.likes)} ({r.metrics.likes:,})"
+            comments_fmt = f"{format_number(r.metrics.comments)} ({r.metrics.comments:,})"
+            shares_fmt = f"{format_number(r.metrics.shares)} ({r.metrics.shares:,})"
+            saves_fmt = f"{format_number(r.metrics.saves)} ({r.metrics.saves:,})"
+
             lines.extend([
                 f"### {idx}. Reel: [{r.code}]({r.url})",
                 f"- **Link Direto:** {r.url}",
                 f"- **Metadados:** Duração: {dur_str} • Data: {date_str}{creator_str}",
+                "- **Métricas de Engajamento:**",
+                f"  - 👁️ **Visualizações:** {views_fmt}",
+                f"  - ❤️ **Curtidas:** {likes_fmt}",
+                f"  - 💬 **Comentários:** {comments_fmt}",
+                f"  - 🔄 **Compartilhamentos:** {shares_fmt}",
+                f"  - 🔖 **Salvamentos:** {saves_fmt}",
+                f"  - 📈 **Taxa de Engajamento:** {r.metrics.engagement_rate:.2f}% • **Viral Score:** {r.metrics.viral_score:.1f}",
             ])
 
             if r.caption:
@@ -118,6 +131,26 @@ class ReportExporter:
                 lines.append("> *Aviso: Não foi possível extrair a faixa de áudio deste vídeo.*\n")
 
             lines.append("---\n")
+
+        # Tabela Resumo Final dos Reels Transcritos
+        lines.extend([
+            "## Tabela Resumo dos Reels Transcritos\n",
+            "| # | Código | Criador | Views | Likes | Comentários | Compartilhamentos | Salvamentos | Engajamento | Link |",
+            "|---|---|---|---|---|---|---|---|---|---|",
+        ])
+        for idx, r in enumerate(reels, 1):
+            v_fmt = format_number(r.metrics.views)
+            l_fmt = format_number(r.metrics.likes)
+            c_fmt = format_number(r.metrics.comments)
+            sh_fmt = format_number(r.metrics.shares)
+            sv_fmt = format_number(r.metrics.saves)
+            er_fmt = f"{r.metrics.engagement_rate:.2f}%"
+            user_str = f"@{r.author_username}" if r.author_username else "-"
+            link_str = f"[{r.code}]({r.url})"
+            lines.append(
+                f"| {idx} | {r.code} | {user_str} | {v_fmt} | {l_fmt} | {c_fmt} | {sh_fmt} | {sv_fmt} | {er_fmt} | {link_str} |"
+            )
+        lines.append("")
 
         file_path.write_text("\n".join(lines), encoding="utf-8")
         return file_path
@@ -382,6 +415,8 @@ class ReportExporter:
             "views",
             "likes",
             "comments",
+            "shares",
+            "saves",
             "engagement_rate_pct",
             "viral_score",
             "duration_sec",
@@ -419,6 +454,8 @@ class ReportExporter:
                     "views": reel.metrics.views,
                     "likes": reel.metrics.likes,
                     "comments": reel.metrics.comments,
+                    "shares": reel.metrics.shares,
+                    "saves": reel.metrics.saves,
                     "engagement_rate_pct": reel.metrics.engagement_rate,
                     "viral_score": reel.metrics.viral_score,
                     "duration_sec": reel.duration,
@@ -448,6 +485,8 @@ class ReportExporter:
             "views",
             "likes",
             "comments",
+            "shares",
+            "saves",
             "engagement_rate_pct",
             "viral_score",
             "duration_sec",
@@ -483,6 +522,8 @@ class ReportExporter:
                     "views": reel.metrics.views,
                     "likes": reel.metrics.likes,
                     "comments": reel.metrics.comments,
+                    "shares": reel.metrics.shares,
+                    "saves": reel.metrics.saves,
                     "engagement_rate_pct": reel.metrics.engagement_rate,
                     "viral_score": reel.metrics.viral_score,
                     "duration_sec": reel.duration,

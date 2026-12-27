@@ -18,6 +18,12 @@ sessions/
 outputs/
 
 # ==========================================
+# Base de Conhecimento RAG (Banco Vetorial)
+# ==========================================
+knowledge_base/*.db
+knowledge_base/*.sqlite
+
+# ==========================================
 # Python Cache, Bytecode e Distribuição
 # ==========================================
 __pycache__/
